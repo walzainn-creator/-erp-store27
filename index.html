@@ -868,7 +868,7 @@ function printHTML(html, fmtName) {
   const p = $('#print'); p.className = 'pf-' + f + (th ? ' pf-th fs-' + (SET.thermalSize || 'l') : ''); p.innerHTML = html;
   $('#pageStyle').textContent = f === '80mm' ? '@page{size:80mm auto;margin:0}#print{width:72mm;padding:3mm 4mm;margin:0 auto}' : f === '58mm' ? '@page{size:58mm auto;margin:0}#print{width:48mm;padding:2mm 2mm;margin:0 auto}' : '@page{size:A4;margin:12mm}';
   document.body.classList.add('printing');
-  setTimeout(() => { try { window.print(); } catch (e) { toast('تعذرت الطباعة', 'err'); } setTimeout(() => document.body.classList.remove('printing'), 800); }, 80);
+  setTimeout(() => { try { window.print(); } catch (e) { toast('تعذرت الطباعة', 'err'); } }, 80);
 }
 const CREDIT = `<div class="credit"><div>تصميم <b dir="ltr">Wail Elzain</b></div><a href="mailto:WAIL_BUSINESS_LTD@proto.me" dir="ltr">${ic('mail')} WAIL_BUSINESS_LTD@proto.me</a></div>`;
 
@@ -1260,6 +1260,37 @@ async function scanBarcode() {
     v.srcObject = scanStream;
     scanTimer = setInterval(async () => { try { const r = await det.detect(v); if (r && r[0]) { navigator.vibrate?.(80); done(r[0].rawValue); } } catch (_) {} }, 300);
   });
+}
+function resizeImage(file, max = 420) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => { const im = new Image(); im.onload = () => { const sc = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.78)); }; im.onerror = () => rej(new Error('صورة غير صالحة')); im.src = fr.result; };
+    fr.onerror = () => rej(fr.error); fr.readAsDataURL(file);
+  });
+}
+/* صورة من رابط: تُحوَّل لنسخة محفوظة إن أمكن، وإلا يُحفظ الرابط نفسه */
+function imageFromUrl(url, max = 420) {
+  return new Promise((res, rej) => {
+    const tryLoad = (cors) => new Promise((ok, no) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; const t = setTimeout(() => no(new Error('timeout')), 12000); im.onload = () => { clearTimeout(t); ok(im); }; im.onerror = () => { clearTimeout(t); no(new Error('load')); }; im.src = url; });
+    tryLoad(true).then(im => {
+      try { const sc = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.78)); }
+      catch (_) { res(url); }
+    }).catch(() => tryLoad(false).then(() => res(url)).catch(() => rej(new Error('تعذر فتح الصورة من هذا الرابط. تأكد أنه رابط صورة مباشر (ينتهي غالباً بـ jpg أو png)، أو احفظ الصورة في الأستوديو واخترها من هناك.'))));
+  });
+}
+function bindImages(root) {
+  $$('[data-imgurl]', root).forEach(b => b.onclick = async () => {
+    const v = await ask('الصق رابط الصورة من الإنترنت:<br><small class="muted">اضغط مطولاً على الصورة في المتصفح ← «نسخ عنوان الصورة»</small>', { input: 'https://…', ok: 'إضافة' });
+    if (v === false) return;
+    const url = v.trim();
+    if (!/^https?:\/\/\S+$/i.test(url)) return toast('الرابط غير صحيح — يجب أن يبدأ بـ https://', 'err');
+    const id = b.dataset.imgurl; const pv = $('#' + id + '_p', root);
+    pv.innerHTML = '<div class="spin sm"></div>';
+    try { const u = await imageFromUrl(url); $('#' + id, root).value = u; pv.innerHTML = `<img src="${esc(u)}" alt="">`; toast(u.startsWith('data:') ? 'تمت إضافة الصورة' : 'تمت إضافة الصورة من الرابط'); }
+    catch (e) { const cur = $('#' + id, root).value; pv.innerHTML = cur ? `<img src="${esc(cur)}" alt="">` : ic('box'); toast(e.message, 'err'); }
+  });
+  $$('[data-imgfor]', root).forEach(inp => inp.onchange = async () => { const f = inp.files[0]; inp.value = ''; if (!f) return; try { const u = await resizeImage(f); const id = inp.dataset.imgfor; $('#' + id, root).value = u; $('#' + id + '_p', root).innerHTML = `<img src="${u}" alt="">`; } catch (e) { toast(e.message, 'err'); } });
+  $$('[data-imgclr]', root).forEach(b => b.onclick = () => { const id = b.dataset.imgclr; $('#' + id, root).value = ''; $('#' + id + '_p', root).innerHTML = ic('box'); });
 }
 function bindScan(root) { $$('[data-scan]', root).forEach(b => b.onclick = async () => { const c = await scanBarcode(); if (c) { const i = $('#' + b.dataset.scan, root); if (i) i.value = c; } }); }
 
@@ -3176,7 +3207,6 @@ async function boot() {
   applyTheme(); setBrand();
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
   window.addEventListener('hashchange', () => { if (STALE) STALE = false; route(); });
-  window.addEventListener('afterprint', () => document.body.classList.remove('printing'));
   if (MODE === 'admin' && SET.pin) showLock();
   if (!location.hash || location.hash === '#' || location.hash === '#/' || /access_token|type=recovery/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + (MODE === 'admin' ? '#/dash' : '#/shop'));
   stage('');
