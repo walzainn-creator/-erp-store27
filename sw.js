@@ -4,7 +4,7 @@
    مهم: كل تطبيقات walzainn-creator.github.io تتشارك نفس ذاكرة المتصفح،
    لذلك هذا الملف يحذف ذاكرته القديمة فقط ولا يلمس ذاكرة أي تطبيق آخر. */
 const PREFIX = "erppro-";                 // بادئة خاصة بهذا التطبيق فقط
-const CACHE = "erppro-v2-20261218";                   // ملفات التطبيق (غيّر الرقم عند كل تحديث)
+const CACHE = "erppro-v3-20261227";                   // ملفات التطبيق (غيّر الرقم عند كل تحديث)
 const RT = "erppro-lib";                         // المكتبات والخطوط الخارجية
 const KEEP = [CACHE, RT].concat([]);
 const CORE = ["./", "./index.html", "./manifest.json", "./config.js", "./icon-192.png?v=2", "./icon-512.png?v=2", "./icon-maskable-512.png?v=2", "./apple-touch-icon.png?v=2"];
